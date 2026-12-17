@@ -32,6 +32,11 @@ class NPEConfig:
     budgets: List[int] = field(
         default_factory=lambda: [100, 200, 500, 1000, 2000, 5000, 10000, 20200]
     )
+    # Importable compressor class to load frozen for summary extraction. Must expose
+    # `compress(x) -> (B, context_dim)` and the RegressionModelNoPatch-compatible
+    # forward/hparams interface. Defaults to the CNN compressor; set to
+    # "cosmoford.models_nopatch.StatsCompressorNoPatch" for analytical-summary runs.
+    compressor_class_path: str = "cosmoford.models_nopatch.RegressionModelNoPatch"
     n_noise_realizations: int = 1
     npe_epochs: int = 500
     npe_lr: float = 1e-3
@@ -55,6 +60,19 @@ class NPEConfig:
         with open(path) as f:
             data = yaml.safe_load(f)
         return cls(**{k: v for k, v in data.items() if k in cls.__dataclass_fields__})
+
+
+def _load_class(class_path: str):
+    """Import and return a class from a fully-qualified 'module.ClassName' path.
+
+    Lets the runner load any compressor exposing the shared `compress()` interface
+    (e.g. RegressionModelNoPatch or StatsCompressorNoPatch) instead of hardcoding one.
+    """
+    import importlib
+
+    module_name, class_name = class_path.rsplit(".", 1)
+    module = importlib.import_module(module_name)
+    return getattr(module, class_name)
 
 
 def find_best_checkpoint(
@@ -227,7 +245,7 @@ def _train_budget_core(
 
         # ── 1. Load frozen compressor ──
         ckpt_path = find_best_checkpoint(budget, checkpoints_path, offline=offline)
-        compressor = RegressionModelNoPatch.load_from_checkpoint(
+        compressor = _load_class(cfg.compressor_class_path).load_from_checkpoint(
             ckpt_path, map_location=device
         )
         compressor.eval()
@@ -521,7 +539,7 @@ def _train_budget_core(
 
     # Load compressor for FoM eval if not already loaded (cache path)
     if compressor is None:
-        compressor = RegressionModelNoPatch.load_from_checkpoint(
+        compressor = _load_class(cfg.compressor_class_path).load_from_checkpoint(
             ckpt_path, map_location=device
         )
         compressor.eval()
