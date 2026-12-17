@@ -32,6 +32,24 @@ def sacct_state(job_id: str) -> str:
     return "UNKNOWN"
 
 
+def _job_id_as_int(job_id: str) -> int:
+    try:
+        return int(job_id)
+    except (TypeError, ValueError):
+        return -1
+
+
+def latest_attempt_rows(rows):
+    latest = {}
+    for row in rows:
+        key = row.get("run_name", "")
+        jid = _job_id_as_int(row.get("job_id", ""))
+        prev = latest.get(key)
+        if prev is None or jid > _job_id_as_int(prev.get("job_id", "")):
+            latest[key] = row
+    return list(latest.values())
+
+
 def summarize_results(root: pathlib.Path, run_name: str, budget: int):
     rdir = root / run_name / f"budget-{budget}"
     rjson = rdir / "results.json"
@@ -69,7 +87,7 @@ def main():
     args = parser.parse_args()
 
     manifest = pathlib.Path(args.manifest)
-    rows = read_manifest(manifest)
+    rows = latest_attempt_rows(read_manifest(manifest))
     results_root = pathlib.Path(args.results_root)
 
     detail = []
@@ -80,7 +98,22 @@ def main():
         state = sacct_state(row.get("job_id", ""))
         state_counts[state] += 1
         budget = int(row.get("budget") or 20200)
-        result = summarize_results(results_root, row["run_name"], budget)
+        # During pending/running/failed states, old artifacts from previous runs may still
+        # exist for the same run_name. Only trust results.json artifacts for completed jobs.
+        if str(state).startswith("COMPLETED"):
+            result = summarize_results(results_root, row["run_name"], budget)
+        else:
+            result = {
+                "results_exists": False,
+                "results_dir": str(results_root / row["run_name"] / f"budget-{budget}"),
+                "fom_mean": None,
+                "fom_std": None,
+                "best_val_nll": None,
+                "n_plots": 0,
+                "n_contours": 0,
+                "posterior_samples_norm": False,
+                "posterior_samples_phys": False,
+            }
         rec = {
             "regime_id": row["regime_id"],
             "seed": row["seed"],

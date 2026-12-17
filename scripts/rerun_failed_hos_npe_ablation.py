@@ -4,13 +4,15 @@
 import argparse
 import csv
 import datetime as dt
+import os
 import pathlib
 import re
+import shlex
 import subprocess
 import sys
 
 
-FAIL_PREFIXES = ("FAILED", "CANCELLED", "TIMEOUT", "OUT_OF_MEMORY")
+FAIL_PREFIXES = ("FAILED", "CANCELLED", "TIMEOUT", "OUT_OF_MEMORY", "PREEMPTED")
 
 
 def read_manifest(path: pathlib.Path):
@@ -30,17 +32,39 @@ def sacct_state(job_id: str) -> str:
     return "UNKNOWN"
 
 
+def normalize_export_env(spec: str) -> str:
+    tokens = []
+    for token in str(spec or "").split(","):
+        token = token.strip()
+        if not token:
+            continue
+        if "=" not in token:
+            tokens.append(token)
+            continue
+        key, value = token.split("=", 1)
+        expanded = os.path.expanduser(os.path.expandvars(value))
+        tokens.append(f"{key}={expanded}")
+    return ",".join(tokens) if tokens else "ALL"
+
+
 def submit_row(row):
-    cmd = [
-        "sbatch",
-        "--export=ALL,CLEAN_PREVIOUS_RUN=1",
-        "scripts/submit_hos_npe_pipeline.sh",
-        row["compressor_config"],
-        row["npe_config"],
-        row["run_name"],
-        row["budget"],
-        row["seed"],
-    ]
+    overrides = shlex.split(str(row.get("sbatch_overrides", "") or "").strip())
+    submit_script = str(row.get("submit_script", "scripts/submit_hos_npe_pipeline.sh"))
+    export_env = normalize_export_env(str(row.get("export_env", "ALL,CLEAN_PREVIOUS_RUN=1")))
+
+    cmd = ["sbatch", f"--export={export_env}", *overrides, submit_script]
+    if submit_script.endswith("submit_hos_npe_job.sh"):
+        cmd.extend([row["npe_config"], row["run_name"]])
+    else:
+        cmd.extend(
+            [
+                row["compressor_config"],
+                row["npe_config"],
+                row["run_name"],
+                row["budget"],
+                row["seed"],
+            ]
+        )
     proc = subprocess.run(cmd, check=True, capture_output=True, text=True)
     out = proc.stdout.strip()
     m = re.search(r"Submitted batch job (\d+)", out)
@@ -78,10 +102,18 @@ def main():
             subprocess.run(cancel_cmd, check=True, capture_output=True, text=True)
         if args.dry_run:
             new_job_id = ""
-            export_env = "ALL,CLEAN_PREVIOUS_RUN=1"
+            export_env = normalize_export_env(str(row.get("export_env", "ALL,CLEAN_PREVIOUS_RUN=1")))
+            submit_script = str(row.get("submit_script", "scripts/submit_hos_npe_pipeline.sh"))
+            override_str = str(row.get("sbatch_overrides", "") or "").strip()
+            extra = ""
+            if override_str:
+                extra += " " + override_str
+            if submit_script.endswith("submit_hos_npe_job.sh"):
+                tail = f"{row['npe_config']} {row['run_name']}"
+            else:
+                tail = f"{row['compressor_config']} {row['npe_config']} {row['run_name']} {row['budget']} {row['seed']}"
             submit_output = (
-                f"sbatch --export={export_env} scripts/submit_hos_npe_pipeline.sh "
-                f"{row['compressor_config']} {row['npe_config']} {row['run_name']} {row['budget']} {row['seed']}"
+                f"sbatch --export={export_env}{extra} {submit_script} {tail}"
             )
         else:
             new_job_id, submit_output = submit_row(row)

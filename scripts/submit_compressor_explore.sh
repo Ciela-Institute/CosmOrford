@@ -63,3 +63,8 @@ COMP_JOB=$(CHECKPOINTS_PATH="$HOME/experiments/compressor_explore/checkpoints/l1
 echo "dim32_flow: compressor job $COMP_JOB"
 NPE_RESULTS_PATH="$HOME/experiments/compressor_explore/npe_results/l1_dim32_flow" SUMMARIES_CACHE_PATH="$HOME/experiments/compressor_explore/summaries_cache/l1_dim32_flow" sbatch --parsable --dependency=afterok:$COMP_JOB --gpus-per-node=h100:1 scripts/submit_npe_light.sh configs/experiments/compressor_explore/l1_dim32_flow_npe.yaml l1_dim32_flow $HOME/experiments/compressor_explore/checkpoints/l1_dim32_flow
 
+# ── flow_l_long ──
+COMP_JOB=$(CHECKPOINTS_PATH="$HOME/experiments/compressor_explore/checkpoints/l1_flow_l_long" sbatch --parsable --time=00-02:30 --gpus-per-node=h100:1 scripts/submit_compressor_only.sh configs/experiments/compressor_explore/l1_flow_l_long_compressor.yaml l1_flow_l_long)
+echo "flow_l_long: compressor job $COMP_JOB"
+NPE_RESULTS_PATH="$HOME/experiments/compressor_explore/npe_results/l1_flow_l_long" SUMMARIES_CACHE_PATH="$HOME/experiments/compressor_explore/summaries_cache/l1_flow_l_long" sbatch --parsable --dependency=afterok:$COMP_JOB --gpus-per-node=h100:1 scripts/submit_npe_light.sh configs/experiments/compressor_explore/l1_flow_l_long_npe.yaml l1_flow_l_long $HOME/experiments/compressor_explore/checkpoints/l1_flow_l_long
+

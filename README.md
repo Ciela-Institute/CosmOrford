@@ -25,7 +25,8 @@ All summary strategies are evaluated through the same three-step pipeline, which
 Every summary (analytical or neural) is compressed into an 8-dimensional vector. This shared dimensionality puts all approaches on equal footing for the downstream posterior estimation.
 
 **Step 2 — Neural Posterior Estimation (NPE).**
-A Masked Autoregressive Flow (MAF) is trained on (summary, θ) pairs drawn from the holdout dataset — with noise augmentation applied to the maps before compression — to approximate the posterior p(Ω_m, S_8 | summary).
+A Masked Autoregressive Flow (MAF) is trained on (summary, θ) pairs drawn from the holdout dataset.  
+Because holdout maps are already noisy, the current pipeline does **not** add extra synthetic map noise before compression (`n_noise_realizations=1` by default).
 
 **Step 3 — Figure of Merit (FoM).**
 Posterior samples are drawn for maps from the `fiducial` split of the holdout dataset (Ω_m = 0.29, S_8 = 0.81). The FoM = 1 / sqrt(det Cov(Ω_m, S_8)) measures how tightly the posterior constrains the parameters.
@@ -43,6 +44,13 @@ HOS-NPE now logs to two separate W&B projects (pages):
 
 Stage-1 compressor runs are logged by Lightning `WandbLogger` to the compression project.  
 Stage-2 NPE runs are logged directly in `scripts/run_npe_budget_scan.py` to the inference project (including FoM metrics and posterior images).
+
+In stage-2 results, trained NPE networks are now persisted as:
+
+- `npe_flow.pt` (overall best flow across seeds)
+- `npe_flow_seedXX_best.pt` (best flow per seed, when enabled)
+
+with corresponding metadata in `results.json` (`npe_seed_checkpoint_files`, `npe_seed_best_val_nlls`, and `npe_seed_epochs_trained`) and mirrored in W&B run summaries.
 
 To sync offline runs after jobs finish:
 
@@ -69,7 +77,7 @@ python scripts/replot_posteriors_with_getdist.py --overwrite
 | Dataset | Split | Used for |
 |---|---|---|
 | [`CosmoStat/neurips-wl-challenge-flat`](https://huggingface.co/datasets/CosmoStat/neurips-wl-challenge-flat) | `train` / `validation` | Compressor training and validation |
-| [`CosmoStat/neurips-wl-challenge-holdout`](https://huggingface.co/datasets/CosmoStat/neurips-wl-challenge-holdout) | `train` | NPE training (summaries precomputed with noise augmentation) |
+| [`CosmoStat/neurips-wl-challenge-holdout`](https://huggingface.co/datasets/CosmoStat/neurips-wl-challenge-holdout) | `train` | NPE training (summaries precomputed from already-noisy maps, no extra augmentation) |
 | [`CosmoStat/neurips-wl-challenge-holdout`](https://huggingface.co/datasets/CosmoStat/neurips-wl-challenge-holdout) | `fiducial` | FoM evaluation |
 
 ⚠️ See below for how to access the datasets.

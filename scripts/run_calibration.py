@@ -330,6 +330,8 @@ def main():
                          "(source fix for the near-prior collapse). 0 = no retry.")
     ap.add_argument("--collapse_floor", type=float, default=300.0,
                     help="absolute FoM below which a freshly-trained seed is deemed collapsed and re-init'd")
+    ap.add_argument("--collapse_ceiling", type=float, default=1e12,
+                    help="drop seeds with FoM above this (degenerate/overconfident, det Cov ~0 -> runaway FoM)")
     ap.add_argument("--context_normalization", action="store_true")
     ap.add_argument("--fixed_norm_from", default=None,
                     help="flat dataset path (…/neurips-wl-challenge-flat). Recompute + inject the "
@@ -386,12 +388,16 @@ def main():
     # ── drop collapsed seeds: a fraction of NPE flows diverge to a near-prior (FoM ~ tens) from a
     #    bad init; they poison the mean. Keep seeds with FoM >= collapse_frac x median FoM. ──
     foms = np.array([p["fom"] for p in per], dtype=float)
-    med = float(np.median(foms))
-    kept = [i for i in range(len(per)) if foms[i] >= cfg.collapse_frac * med] if len(per) > 1 else [0]
+    ok = foms <= cfg.collapse_ceiling            # drop degenerate/overconfident seeds (det~0 -> FoM huge)
+    med = float(np.median(foms[ok])) if ok.any() else float(np.median(foms))
+    kept = ([i for i in range(len(per)) if ok[i] and foms[i] >= cfg.collapse_frac * med]
+            if len(per) > 1 else [0])
+    if not kept:
+        kept = list(range(len(per)))             # everything broke -> keep all (flagged by tiny FoM)
     dropped = [i for i in range(len(per)) if i not in kept]
     if dropped:
-        print(f"  dropped {len(dropped)} collapsed seed(s) FoM={[round(foms[i]) for i in dropped]} "
-              f"(< {cfg.collapse_frac:g}x median {med:.0f})", flush=True)
+        print(f"  dropped {len(dropped)} bad seed(s) FoM={[round(foms[i]) for i in dropped]} "
+              f"(outside [{cfg.collapse_frac:g}x median {med:.0f}, ceiling {cfg.collapse_ceiling:g}])", flush=True)
     if seed_nlls[best_idx] is not None and best_idx not in kept and kept:
         best_idx = min(kept, key=lambda i: seed_nlls[i])   # plot a survivor, not a collapsed seed
     prim = per[best_idx]                     # best-val-nll surviving flow — used for the saved plots

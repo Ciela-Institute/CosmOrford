@@ -34,6 +34,11 @@ def _is_true(x):
     return str(x).lower() in {"1", "true", "yes", "y"}
 
 
+def _state_prefix(state: str) -> str:
+    s = str(state or "")
+    return s.split("+", 1)[0]
+
+
 def main():
     parser = argparse.ArgumentParser(description="Write markdown report from HOS-NPE ablation status CSV")
     parser.add_argument("--status-csv", required=True)
@@ -51,9 +56,10 @@ def main():
     for r in rows:
         by_regime[r["regime_id"]].append(r)
         state_counts[r["state"]] += 1
-        if r["state"].startswith(("FAILED", "CANCELLED", "TIMEOUT", "OUT_OF_MEMORY")):
+        pref = _state_prefix(r["state"])
+        if pref in {"FAILED", "CANCELLED", "TIMEOUT", "OUT_OF_MEMORY", "PREEMPTED"}:
             issues.append(f"Job `{r['job_id']}` ({r['regime_id']}, seed {r['seed']}) ended with `{r['state']}`.")
-        if r["state"].startswith("COMPLETED") and not _is_true(r["results_exists"]):
+        if pref == "COMPLETED" and not _is_true(r["results_exists"]):
             issues.append(
                 f"Job `{r['job_id']}` ({r['regime_id']}, seed {r['seed']}) completed but `results.json` is missing."
             )
@@ -85,7 +91,7 @@ def main():
     lines.append("|---|---:|---:|---:|---:|---:|---:|")
     for regime_id in sorted(by_regime.keys()):
         g = by_regime[regime_id]
-        completed = sum(1 for x in g if x["state"].startswith("COMPLETED"))
+        completed = sum(1 for x in g if _state_prefix(x["state"]) == "COMPLETED")
         with_results = [x for x in g if _is_true(x["results_exists"])]
         foms = [_to_float(x["fom_mean"]) for x in with_results]
         foms = [x for x in foms if x is not None]
@@ -132,7 +138,7 @@ def main():
         lines.append("### Recommended actions")
         lines.append("")
         lines.append(
-            "- Resubmit failed/cancelled/timeout jobs with:\n"
+            "- Resubmit failed/cancelled/timeout/preempted jobs with:\n"
             "  `python scripts/rerun_failed_hos_npe_ablation.py --manifest <manifest.csv>`"
         )
         lines.append("- Re-run status + report generation after reruns complete.")

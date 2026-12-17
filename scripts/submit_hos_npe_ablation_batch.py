@@ -227,7 +227,7 @@ def _build_npe_cfg(regime_id: str, budget: int, fiducial_maps: int):
         "wandb_npe_project": INFERENCE_WANDB_PROJECT,
         "wandb_npe_tags": ["hos-npe", "ablation-transfer", regime_id, "inference"],
         "wandb_npe_log_images": True,
-        "n_noise_realizations": 16,
+        "n_noise_realizations": 1,
         "n_holdout_train_maps": 0,
         "npe_epochs": 500,
         "npe_lr": 1.0e-3,
@@ -272,6 +272,14 @@ def _submit_pipeline_job(
     return m.group(1), out
 
 
+def _append_sbatch_override(overrides: List[str], flag: str, value):
+    if value is None:
+        return
+    if isinstance(value, str) and not value.strip():
+        return
+    overrides.append(f"{flag}={value}")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Submit HOS-NPE ablation-transfer batch.")
     parser.add_argument("--budget", type=int, default=20200)
@@ -283,6 +291,12 @@ def main():
     parser.add_argument("--smoke-cpus", type=int, default=8)
     parser.add_argument("--manifest-out", default=None)
     parser.add_argument("--regimes", nargs="*", default=None, help="Optional subset of regime IDs")
+    parser.add_argument("--sbatch-time", default=None, help="Optional sbatch --time override")
+    parser.add_argument("--sbatch-mem", default=None, help="Optional sbatch --mem override")
+    parser.add_argument("--sbatch-cpus", type=int, default=None, help="Optional sbatch --cpus-per-task override")
+    parser.add_argument("--sbatch-partition", default=None, help="Optional sbatch --partition override")
+    parser.add_argument("--sbatch-qos", default=None, help="Optional sbatch --qos override")
+    parser.add_argument("--sbatch-account", default=None, help="Optional sbatch --account override")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
@@ -319,7 +333,7 @@ def main():
             npe_payload.update(
                 {
                     "wandb_budget_tag": f"hos-npe-{regime_id}-smoke",
-                    "n_noise_realizations": 2,
+                    "n_noise_realizations": 1,
                     "n_holdout_train_maps": 128,
                     "npe_epochs": 60,
                     "npe_patience": 10,
@@ -342,6 +356,12 @@ def main():
                     f"--cpus-per-task={args.smoke_cpus}",
                     "--job-name=hos_npe_smoke",
                 ]
+            _append_sbatch_override(sbatch_overrides, "--time", args.sbatch_time)
+            _append_sbatch_override(sbatch_overrides, "--mem", args.sbatch_mem)
+            _append_sbatch_override(sbatch_overrides, "--cpus-per-task", args.sbatch_cpus)
+            _append_sbatch_override(sbatch_overrides, "--partition", args.sbatch_partition)
+            _append_sbatch_override(sbatch_overrides, "--qos", args.sbatch_qos)
+            _append_sbatch_override(sbatch_overrides, "--account", args.sbatch_account)
             if args.dry_run:
                 job_id = ""
                 override_str = " ".join(sbatch_overrides)
@@ -374,6 +394,7 @@ def main():
                     "smoke": args.smoke,
                     "run_name": run_name,
                     "job_id": job_id,
+                    "sbatch_overrides": " ".join(sbatch_overrides),
                     "submit_output": submit_out,
                 }
             )
@@ -395,6 +416,7 @@ def main():
                 "smoke",
                 "run_name",
                 "job_id",
+                "sbatch_overrides",
                 "submit_output",
             ],
         )

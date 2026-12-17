@@ -118,6 +118,10 @@ EXPERIMENTS = [
     ("dim32_flow", {
         "use_flow": True, "flow_transforms": 4, "flow_hidden_dim": 64, "summary_dim": 32,
     }, 30, "val_nll", False),
+    ("flow_l_long", {
+        "use_flow": True, "flow_transforms": 8, "flow_hidden_dim": 256,
+        "max_lr": 0.001, "lr_schedule": "cosine",
+    }, 60, "val_nll", True),
 ]
 
 # ── NPE flow architectures ─────────────────────────────────────────────────
