@@ -57,6 +57,12 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Analytical higher-order statistics (wavelet peaks / l1-norms) and scattering transform.
+# Imported lazily, so the CNN pipeline works without them.
+hos = [
+    "wl_stats_torch",
+    "kymatio",
+]
 dev = [
     "ipython",
     "ipykernel",
