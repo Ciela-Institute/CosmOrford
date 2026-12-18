@@ -54,11 +54,16 @@ Posterior samples are drawn for maps from the `fiducial` split of the holdout da
 
 ### 🔢 Option A — Analytical summaries
 
-Physically motivated statistics computed directly from the masked convergence maps, such as peak counts, wavelet ℓ₁-norm, or power spectrum. A small MLP is then trained to compress these hand-crafted features into an 8D vector by maximizing a Gaussian log-likelihood.
+Physically motivated statistics computed directly from the masked convergence maps: power spectrum, multi-scale wavelet peak counts, wavelet ℓ₁-norms, and the wavelet scattering transform (`cosmoford/summaries.py`). These need the optional extras: `pip install -e ".[hos]"`.
 
-**Training script:** `trainer fit -c <config TBD>`
+There are two ways to feed them to the NPE:
 
-**Dataset:** [`CosmoStat/neurips-wl-challenge-flat`](https://huggingface.co/datasets/CosmoStat/neurips-wl-challenge-flat)
+- **Through a compressor**, like the CNN: `StatsCompressorNoPatch` (`cosmoford/models_nopatch.py`) maps the statistics to an 8-D summary with an MLP and plugs into `run_npe_budget_scan.py` via `compressor_class_path`. Configs: `configs/experiments/hos/hos_npe_compressor_*.yaml` (stage 1) and `hos_npe_budget_*.yaml` (stage 2).
+- **Directly** (recommended): the raw statistics vector (~941-D for HOS + scattering) goes straight into the flow, with a small embedding network trained jointly inside it (`build_flow(..., embedding_dim=...)`). No compressor and no compression simulation budget. Run with `scripts/run_calibration.py --context raw --embedding_dim 128`; `scripts/hos_nde_search.py` searches statistic combinations × flow architectures.
+
+On the challenge holdout, HOS + scattering fed directly reaches FoM ≈ 1670 (calibrated, TARP + SBC), matching the CNN trained on 20 200 simulations (≈ 1700). A separately trained MLP compressor loses about half of that. Details in `ablation_study.md` (which statistics) and `hos_compression_investigation.md` (compression and calibration); figures in `docs/figs/hos_vs_cnn/`.
+
+**Dataset:** [`CosmoStat/neurips-wl-challenge-flat`](https://huggingface.co/datasets/CosmoStat/neurips-wl-challenge-flat) (compressor training), holdout for the NPE.
 
 ---
 

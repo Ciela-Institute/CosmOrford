@@ -4,6 +4,10 @@
 # Simulation budgets to evaluate
 budgets: [100, 1000, 5000, 10000, 20200]
 
+# Compressor class to load frozen for summary extraction.
+# RegressionModelNoPatch = CNN compressor; StatsCompressorNoPatch = analytical summaries.
+compressor_class_path: cosmoford.models_nopatch.RegressionModelNoPatch
+
 # Summary pre-computation
 n_noise_realizations: 1
 
